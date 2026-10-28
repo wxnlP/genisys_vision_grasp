@@ -190,6 +190,9 @@ class Gnet:
     def get_gg_length(self):
         return len(self.gg)
 
+    def get_o3d_cloud(self):
+        return self.o3d_cloud
+
     def draw_best_grasp_projection(self, display, grasp):
         if grasp is None:
             return
@@ -205,8 +208,7 @@ class Gnet:
 
     
 class Open3DGraspWindow:
-    def __init__(self, title: str, top_k: int, width: int, height: int) -> None:
-        self._top_k = top_k
+    def __init__(self, title: str, width: int, height: int) -> None:
         self._vis = o3d.visualization.Visualizer()
         if not self._vis.create_window(title, width=width, height=height):
             self._vis.destroy_window()
@@ -220,17 +222,19 @@ class Open3DGraspWindow:
         self._geometries = []
 
         cloud_vis = o3d.geometry.PointCloud(cloud)
+        # 坐标翻转
         cloud_vis.transform(np.diag([1.0, -1.0, -1.0, 1.0]).astype(np.float64))
         geometries = [cloud_vis]
 
         if len(grasps) > 0:
             grasps_vis = GraspGroup(grasps.grasp_group_array.copy())
-            try:
-                grasps_vis = grasps_vis.nms()
-            except Exception as exc:
-                print(f"Grasp NMS skipped: {exc}")
-            grasps_vis.sort_by_score()
-            grasps_vis = grasps_vis[: self._top_k]
+            # try:
+            #     grasps_vis = grasps_vis.nms()
+            # except Exception as exc:
+            #     print(f"Grasp NMS skipped: {exc}")
+            # grasps_vis.sort_by_score()
+            # grasps_vis = grasps_vis[: self._top_k]
+             # 和点云做同样的翻转
             grasps_vis.transform(np.diag([1.0, -1.0, -1.0, 1.0]).astype(np.float64))
             geometries.extend(grasps_vis.to_open3d_geometry_list())
 

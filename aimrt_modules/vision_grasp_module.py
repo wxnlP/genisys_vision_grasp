@@ -1,4 +1,5 @@
 import aimrt_py as aimrt
+from janus import T
 import yaml
 
 from aimrt_modules.grasp_candidate_service import (
@@ -58,7 +59,9 @@ class VisionGraspModule(aimrt.ModuleBase):
 
         # Open3D 可视化窗口
         self.grasp_vis = None
-        self.grasp_vis_broken = False
+        self.render = False
+        self.grasp_cands = None
+        self.o3d_cloud = None
 
         self.running = False
         self.loop_exit = False
@@ -140,9 +143,9 @@ class VisionGraspModule(aimrt.ModuleBase):
         error_count = 0
         try:
             try:
-                self.grasp_vis = Open3DGraspWindow("GraspNet Grasps", top_k=50, width=self.width, height=self.height)
+                self.grasp_vis = Open3DGraspWindow("GraspNet Visualization", width=self.width, height=self.height)
             except Exception as e:
-                self.grasp_vis_broken = True
+                self.grasp_vis = None
                 aimrt.error(self.logger, f"Open3D window unavailable: {e}")
             cv2.namedWindow("YOLO-seg", cv2.WINDOW_NORMAL)
             cv2.resizeWindow("YOLO-seg", self.width, self.height)
@@ -169,6 +172,11 @@ class VisionGraspModule(aimrt.ModuleBase):
                 if snapshot_requested():
                     self.handle_snapshot_events(color, depth, display)
                 cv2.waitKey(1)
+
+                # 渲染open3d窗口
+                if self.render and self.o3d_cloud is not None:
+                    self.grasp_vis.update(self.o3d_cloud, self.grasp_cands)
+                    self.render = False
                 if self.grasp_vis is not None and not self.grasp_vis.poll():
                     self.grasp_vis.close()
                     self.grasp_vis = None
@@ -193,11 +201,11 @@ class VisionGraspModule(aimrt.ModuleBase):
                 aimrt.info(self.logger, "graspnet requested")
                 with self.infer_lock:
                     idx = self.yolo_seg.select_target(self.target_class, self.target_color)
-                    result = self.yolo_seg.result
-                if idx is None or result is None:
+                    box_xyxy = self.yolo_seg.get_boxes_xyxy()
+                if idx is None or box_xyxy is None:
                     aimrt.warn(self.logger, "grasp event skipped: no target")
                     continue
-                self.do_grasp(color, depth, result.boxes.xyxy.cpu().numpy(), idx)
+                self.do_grasp(color, depth, box_xyxy, idx)
             else:
                 aimrt.warn(self.logger, f"unknown snapshot_event: {event}")
 
@@ -229,9 +237,16 @@ class VisionGraspModule(aimrt.ModuleBase):
         gg = self.gnet.sort_grasps()
         cand_count = min(max(0, max_candidates), self.gnet.get_gg_length())
 
-        return [gg[i] for i in range(cand_count)]
+        gg_cands = [gg[i] for i in range(cand_count)]
 
-    def infer_grasp_candidates(self, target_class, target_color, max_candidates):
+        if build_o3d:
+            self.o3d_cloud = self.gnet.get_o3d_cloud()
+            self.grasp_cands = gg[:cand_count]
+            self.render = True
+
+        return gg_cands
+
+    def infer_grasp_candidates(self, target_class, target_color, max_candidates, detect_collision=False, build_o3d=False):
         """GraspNet 解码 -> bbox 过滤 -> 宽度过滤 -> NMS/排序 -> 手眼变换"""
         if self.gnet is None:
             raise GraspServiceError(ERR_INFERENCE_FAILED, "graspnet is not loaded")
@@ -255,7 +270,7 @@ class VisionGraspModule(aimrt.ModuleBase):
             try:
                 grasps = self.get_graspnet_candidates(
                     color, depth, boxes_xyxy, idx, limit,
-                    detect_collision=False, build_o3d=False,
+                    detect_collision=detect_collision, build_o3d=build_o3d,
                 )
             except GraspServiceError:
                 raise
@@ -297,17 +312,13 @@ class VisionGraspModule(aimrt.ModuleBase):
             try:
                 grasps = self.get_graspnet_candidates(
                     color, depth, box_xyxy, target_idx, 1,
-                    detect_collision=True, build_o3d=True,
+                    detect_collision=False, build_o3d=False,
                 )
             except Exception as e:
                 aimrt.error(self.logger, f"grasp inference failed: {e}")
                 return
 
             best = grasps[0] if grasps else None
-            cloud, gg = self.gnet.o3d_cloud, self.gnet.gg
-
-        if not self.grasp_vis_broken:
-            self.grasp_vis.update(cloud, gg)
 
         c = self.gnet.counts
         aimrt.info(self.logger,
@@ -331,7 +342,10 @@ class VisionGraspModule(aimrt.ModuleBase):
                    f"  translation = {[round(float(v), 4) for v in best.translation]} \n"
                    f"  rotation    = {np.round(best.rotation_matrix, 4).tolist()} \n---")
 
-        xyz, quat = self.grasp_pose(best)
+        T_cam_grasp = np.eye(4, dtype=np.float64)
+        T_cam_grasp[:3, :3] = np.asarray(best.rotation_matrix, dtype=np.float64)
+        T_cam_grasp[:3, 3] = np.asarray(best.translation, dtype=np.float64).reshape(3)
+        xyz, quat = self.camera.transform_grasp_by_hand_eye(T_cam_grasp)
 
         aimrt.info(self.logger,
                    f"\n---\ngrasp in end-effector frame (hand-eye): \n"

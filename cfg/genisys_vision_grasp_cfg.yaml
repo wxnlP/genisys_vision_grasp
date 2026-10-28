@@ -16,7 +16,7 @@ aimrt:
       - name: work_thread_pool
         type: asio_thread
         options:
-          thread_num: 2
+          thread_num: 1
   module:
     modules:
       - name: VisionGraspModule
@@ -40,7 +40,6 @@ aimrt:
       - type: http
       - type: zenoh
         options:
-          timeout_executor: work_thread_pool
           clients_options:
             - func_name: "(.*)"
               shm_enabled: false

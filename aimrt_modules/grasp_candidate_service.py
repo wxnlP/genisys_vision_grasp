@@ -51,7 +51,7 @@ class GraspCandidateServiceImpl(GraspCandidateService):
 
         try:
             candidates = self._provider(
-                req.target_class, req.target_color, int(req.max_candidates)
+                req.target_class, req.target_color, int(req.max_candidates), False, False
             )
         except GraspServiceError as e:
             rsp.error.code = e.code

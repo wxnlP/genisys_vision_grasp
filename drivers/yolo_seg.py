@@ -32,6 +32,8 @@ class YOLOSeg:
         return self.result
 
     def get_boxes_xyxy(self):
+        if self.result == None:
+            return None
         return self.result.boxes.xyxy.cpu().numpy()
 
     def select_target(self, target_class: str, target_color: str = None):
