@@ -11,7 +11,8 @@
 用法：
     python grasp_candidate_client.py \
         --url http://192.168.12.10:18080/rpc/vision_graspnet.graspnet_candidate.GraspCandidateService/GetGraspCandidates \
-        --target_class cuboid --target_color blue --max_candidates 32
+        --target_class cuboid --target_color blue --max_candidates 32 \
+        --detect_collision --build_o3d
 """
 
 import argparse
@@ -43,7 +44,9 @@ def main():
     parser.add_argument("--url", type=str, default=DEFAULT_URL, help="AimRT http rpc url")
     parser.add_argument("--target_class", type=str, default="cuboid")
     parser.add_argument("--target_color", type=str, default="blue")
-    parser.add_argument("--max_candidates", type=int, default=32)
+    parser.add_argument("--max_candidates", type=int, default=10)
+    parser.add_argument("--detect_collision", action="store_true")
+    parser.add_argument("--build_o3d", action="store_true")
     parser.add_argument("--timeout_s", type=float, default=10.0)
     args = parser.parse_args()
 
@@ -51,6 +54,8 @@ def main():
         "targetClass": args.target_class,
         "targetColor": args.target_color,
         "maxCandidates": max(0, args.max_candidates),
+        "detectCollision": args.detect_collision,
+        "buildO3d": args.build_o3d,
     }
 
     try:

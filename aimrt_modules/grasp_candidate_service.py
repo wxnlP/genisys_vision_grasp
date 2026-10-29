@@ -23,7 +23,8 @@ class GraspCandidateServiceImpl(GraspCandidateService):
     """GraspCandidateService 服务端实现。
 
     provider 签名:
-        provider(target_class: str, target_color: str, max_candidates: int)
+        provider(target_class: str, target_color: str, max_candidates: int,
+                 detect_collision: bool, build_o3d: bool)
             -> list[dict]
 
     每个 dict 必须包含:
@@ -46,12 +47,14 @@ class GraspCandidateServiceImpl(GraspCandidateService):
         aimrt_py.info(
             self._logger,
             f"\n---\nGraspCandidateService request: \nclass={req.target_class!r} \n"
-            f"color={req.target_color!r} \nmax_candidates={req.max_candidates}\n---",
+            f"color={req.target_color!r} \nmax_candidates={req.max_candidates} \n"
+            f"detect_collision={req.detect_collision} \nbuild_o3d={req.build_o3d}\n---",
         )
 
         try:
             candidates = self._provider(
-                req.target_class, req.target_color, int(req.max_candidates), False, False
+                req.target_class, req.target_color, int(req.max_candidates),
+                bool(req.detect_collision), bool(req.build_o3d),
             )
         except GraspServiceError as e:
             rsp.error.code = e.code

@@ -13,6 +13,14 @@ aimrt:
           max_file_num: 10
   executor:
     executors:
+      - name: ui_executor
+        type: asio_thread
+        options:
+          thread_num: 1
+      - name: grasp_executor
+        type: asio_thread
+        options:
+          thread_num: 1
       - name: work_thread_pool
         type: asio_thread
         options:
@@ -67,7 +75,8 @@ aimrt:
 
 # Module custom configuration
 VisionGraspModule:
-  work_executor_name: work_thread_pool
+  ui_executor_name: ui_executor
+  grasp_executor_name: grasp_executor
   hand_eye_path: ${AIMRT_SH_DIR}/cfg/hand_eye/hand_eye.npz
   camera:
     width: 848
@@ -75,6 +84,7 @@ VisionGraspModule:
     fps: 30
   yolo_model: ${AIMRT_SH_DIR}/cfg/models/object-block-11n-seg.engine
   snapshot_event: ["graspnet"]
+  grasp_log: true
   graspnet:
     gnet_checkpoint: ${AIMRT_SH_DIR}/graspnet_baseline/checkpoint/checkpoint-rs.tar
     target_margin_px: 12

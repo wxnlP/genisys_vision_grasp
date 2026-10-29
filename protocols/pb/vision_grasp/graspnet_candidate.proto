@@ -9,6 +9,8 @@ message GraspCandidateRequest {
   string target_class = 1;
   string target_color = 2;
   uint32 max_candidates = 3;
+  bool detect_collision = 4;
+  bool build_o3d = 5;
 }
 
 message GraspCandidate {
