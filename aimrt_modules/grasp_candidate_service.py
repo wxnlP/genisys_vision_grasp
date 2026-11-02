@@ -24,8 +24,12 @@ class GraspCandidateServiceImpl(GraspCandidateService):
 
     provider 签名:
         provider(target_class: str, target_color: str, max_candidates: int,
-                 detect_collision: bool, build_o3d: bool)
+                 detect_collision: bool, build_o3d: bool,
+                 max_grasp_width_m: float = DEFAULT_MAX_GRASP_WIDTH_M)
             -> list[dict]
+
+    max_grasp_width_m 是允许的最大抓取开口（m），进入 provider 前会归一化：
+    未设置 / <= 0 / NaN 一律替换为 DEFAULT_MAX_GRASP_WIDTH_M。
 
     每个 dict 必须包含:
         score: float
@@ -44,10 +48,15 @@ class GraspCandidateServiceImpl(GraspCandidateService):
     def GetGraspCandidates(self, ctx_ref, req):
         rsp = GraspCandidateResponse()
 
+        requested_width = float(req.max_grasp_width_m)
+        if not (requested_width > 0.0):  # 未设置 / <= 0 / NaN
+            requested_width = DEFAULT_MAX_GRASP_WIDTH_M
+
         aimrt_py.info(
             self._logger,
             f"\n---\nGraspCandidateService request: \nclass={req.target_class!r} \n"
             f"color={req.target_color!r} \nmax_candidates={req.max_candidates} \n"
+            f"max_grasp_width_m={requested_width:.4f} \n"
             f"detect_collision={req.detect_collision} \nbuild_o3d={req.build_o3d}\n---",
         )
 
@@ -55,6 +64,7 @@ class GraspCandidateServiceImpl(GraspCandidateService):
             candidates = self._provider(
                 req.target_class, req.target_color, int(req.max_candidates),
                 bool(req.detect_collision), bool(req.build_o3d),
+                max_grasp_width_m=requested_width,
             )
         except GraspServiceError as e:
             rsp.error.code = e.code

@@ -3,7 +3,7 @@ syntax = "proto3";
 import "error.proto";
 import "pose.proto";
 
-package vision_graspnet.graspnet_candidate;
+package vision_grasp.graspnet_candidate;
 
 message GraspCandidateRequest {
   string target_class = 1;
@@ -11,6 +11,7 @@ message GraspCandidateRequest {
   uint32 max_candidates = 3;
   bool detect_collision = 4;
   bool build_o3d = 5;
+  float max_grasp_width_m = 6;
 }
 
 message GraspCandidate {

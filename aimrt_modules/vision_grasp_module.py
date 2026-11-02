@@ -40,6 +40,7 @@ class GraspJob:
     max_candidates: int
     detect_collision: bool
     build_o3d: bool
+    max_grasp_width_m: float = DEFAULT_MAX_GRASP_WIDTH_M
     event: threading.Event | None = None
     result: list | None = None
     error: Exception | None = None
@@ -70,7 +71,6 @@ class VisionGraspModule(aimrt.ModuleBase):
         self.yolo_model = ""
         self.target_margin_px = 12
         self.target_expand_ratio = 1.35
-        self.max_grasp_width_m = 0.09
         self.roi_expand_ratio = 1.35
         self.roi_margin_px = 20
 
@@ -111,7 +111,6 @@ class VisionGraspModule(aimrt.ModuleBase):
         self.gnet_checkpoint = str(config["graspnet"]["gnet_checkpoint"])
         self.target_margin_px = int(config["graspnet"]["target_margin_px"])
         self.target_expand_ratio = float(config["graspnet"]["target_expand_ratio"])
-        self.max_grasp_width_m = float(config["graspnet"]["max_grasp_width_m"])
         self.roi_expand_ratio = float(config["graspnet"]["roi_expand_ratio"])
         self.roi_margin_px = int(config["graspnet"]["roi_margin_px"])
         self.yolo_model = str(config["yolo_model"])
@@ -300,6 +299,7 @@ class VisionGraspModule(aimrt.ModuleBase):
                 frame.color, frame.depth, boxes, idx, job.max_candidates,
                 detect_collision=job.detect_collision,
                 build_o3d=job.build_o3d and viz_enabled,
+                max_grasp_width_m=job.max_grasp_width_m,
             )
 
             candidates = []
@@ -365,7 +365,8 @@ class VisionGraspModule(aimrt.ModuleBase):
                        f"  quaternion = {[round(float(v), 6) for v in quat]}  (w, x, y, z) \n---")
 
     def get_graspnet_candidates(self, color, depth, boxes, target_idx, max_candidates,
-                                detect_collision=False, build_o3d=False):
+                                detect_collision=False, build_o3d=False,
+                                max_grasp_width_m=0.09):
         """GraspNet 的共用主流程（不含选目标），RPC 与 Enter 两条路径都走这里。
 
         bbox/ROI -> 点云 -> 前向 -> bbox 过滤 -> (碰撞检测) -> 宽度过滤 ->
@@ -387,7 +388,7 @@ class VisionGraspModule(aimrt.ModuleBase):
         )
         if detect_collision:
             self.gnet.detect_collision()
-        self.gnet.filter_grasps_by_width(self.max_grasp_width_m)
+        self.gnet.filter_grasps_by_width(max_grasp_width_m)
 
         gg = self.gnet.sort_grasps()
         cand_count = min(max(0, max_candidates), self.gnet.get_gg_length())
@@ -422,13 +423,15 @@ class VisionGraspModule(aimrt.ModuleBase):
                     old.event.set()
 
     def infer_grasp_candidates(self, target_class, target_color, max_candidates,
-                               detect_collision=False, build_o3d=False):
+                               detect_collision=False, build_o3d=False,
+                               max_grasp_width_m=0.09):
         job = GraspJob(
             target_class=target_class,
             target_color=target_color,
             max_candidates=max(0, int(max_candidates)),
             detect_collision=detect_collision,
             build_o3d=build_o3d,
+            max_grasp_width_m=float(max_grasp_width_m),
             event=threading.Event(),
         )
         self._submit_job(job)

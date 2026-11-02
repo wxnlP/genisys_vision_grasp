@@ -10,9 +10,12 @@
 
 用法：
     python grasp_candidate_client.py \
-        --url http://192.168.12.10:18080/rpc/vision_graspnet.graspnet_candidate.GraspCandidateService/GetGraspCandidates \
+        --url http://192.168.12.10:18080/rpc/vision_grasp.graspnet_candidate.GraspCandidateService/GetGraspCandidates \
         --target_class cuboid --target_color blue --max_candidates 32 \
+        --max_grasp_width_m 0.085 \
         --detect_collision --build_o3d
+
+--max_grasp_width_m 是夹爪能张开的上限（m），不传时用服务端默认值 0.09。
 """
 
 import argparse
@@ -23,7 +26,7 @@ import urllib.request
 
 DEFAULT_URL = (
     "http://127.0.0.1:18080/rpc/"
-    "vision_graspnet.graspnet_candidate.GraspCandidateService/GetGraspCandidates"
+    "vision_grasp.graspnet_candidate.GraspCandidateService/GetGraspCandidates"
 )
 
 
@@ -47,6 +50,10 @@ def main():
     parser.add_argument("--max_candidates", type=int, default=10)
     parser.add_argument("--detect_collision", action="store_true")
     parser.add_argument("--build_o3d", action="store_true")
+    parser.add_argument(
+        "--max_grasp_width_m", type=float, default=0.09,
+        help="允许的最大抓取开口（m），<=0 表示用服务端默认值",
+    )
     parser.add_argument("--timeout_s", type=float, default=10.0)
     args = parser.parse_args()
 
@@ -56,6 +63,7 @@ def main():
         "maxCandidates": max(0, args.max_candidates),
         "detectCollision": args.detect_collision,
         "buildO3d": args.build_o3d,
+        "maxGraspWidthM": float(args.max_grasp_width_m),
     }
 
     try:
