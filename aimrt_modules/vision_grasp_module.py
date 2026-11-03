@@ -1,13 +1,13 @@
 import aimrt_py as aimrt
-from janus import T
 import yaml
 
 from aimrt_modules.grasp_candidate_service import (
     GraspCandidateServiceImpl,
     GraspServiceError,
-    ERR_INFERENCE_FAILED,
-    ERR_NO_CANDIDATE,
+    ERR_OK,
     ERR_NO_TARGET,
+    ERR_NO_CANDIDATE,
+    ERR_INFERENCE_FAILED
 )
 from drivers.http_rpc import RpcClient
 from drivers.orbbec import OrbbecCamera
@@ -23,8 +23,7 @@ import numpy as np
 import cv2
 
 
-JOB_TIMEOUT_S = 10.0
-
+JOB_TIMEOUT_S = 5.0
 
 @dataclass(frozen=True)
 class FrameSnapshot:
@@ -40,7 +39,7 @@ class GraspJob:
     max_candidates: int
     detect_collision: bool
     build_o3d: bool
-    max_grasp_width_m: float = DEFAULT_MAX_GRASP_WIDTH_M
+    max_grasp_width_m: float
     event: threading.Event | None = None
     result: list | None = None
     error: Exception | None = None
@@ -65,8 +64,6 @@ class VisionGraspModule(aimrt.ModuleBase):
 
         self.snapshot_events = []
         self.grasp_log = True
-        self.target_class = "cuboid"
-        self.target_color = "blue"
         self.gnet_checkpoint = ""
         self.yolo_model = ""
         self.target_margin_px = 12
@@ -235,28 +232,13 @@ class VisionGraspModule(aimrt.ModuleBase):
         for event in self.snapshot_events:
             if event == "screenshot":
                 aimrt.info(self.logger, "screenshot requested")
-                self.do_screenshot(display)
-            elif event == "graspnet":
-                aimrt.info(self.logger, "graspnet requested")
-                self.do_grasp()
+                path = save_color_snapshot(display, prefix="display")
+                if path:
+                    aimrt.info(self.logger, f"screenshot saved: {path}")
+                else:
+                    aimrt.error(self.logger, "screenshot save failed")
             else:
-                aimrt.warn(self.logger, f"unknown snapshot_event: {event}")
-
-    def do_screenshot(self, display):
-        path = save_color_snapshot(display, prefix="display")
-        if path:
-            aimrt.info(self.logger, f"screenshot saved: {path}")
-        else:
-            aimrt.error(self.logger, "screenshot save failed")
-
-    def do_grasp(self):
-        self._submit_job(GraspJob(
-            target_class=self.target_class,
-            target_color=self.target_color,
-            max_candidates=1,
-            detect_collision=False,
-            build_o3d=False,
-        ))
+                aimrt.warn(self.logger, f"unknown snapshot_event: {event}")        
 
     def worker_loop(self):
         try:
@@ -287,7 +269,6 @@ class VisionGraspModule(aimrt.ModuleBase):
         try:
             idx = self.yolo_seg.select_target(job.target_class, job.target_color)
             if idx is None:
-                aimrt.warn(self.logger, "grasp event skipped: no target")
                 raise GraspServiceError(
                     ERR_NO_TARGET,
                     f"no target detected: class={job.target_class!r} color={job.target_color!r}",
@@ -327,11 +308,10 @@ class VisionGraspModule(aimrt.ModuleBase):
                     count = min(max(0, job.max_candidates), len(self.gnet.gg))
                     self.o3d_cloud = cloud
                     self.grasp_cands = self.gnet.gg[:count]
+            job.error = GraspServiceError(ERR_OK, "ok")
         except GraspServiceError as e:
-            aimrt.warn(self.logger, f"grasp job failed: [{e.code}] {e.message}")
             job.error = e
         except Exception as e:
-            aimrt.error(self.logger, f"grasp inference failed: {e}")
             job.error = GraspServiceError(ERR_INFERENCE_FAILED, f"grasp inference failed: {e}")
         finally:
             if job.event is not None:
@@ -349,29 +329,24 @@ class VisionGraspModule(aimrt.ModuleBase):
                    f"  after_width={c.get('after_width', 0)} \n"
                    f"  final={c.get('final', 0)}\n---")
 
-        if grasps:
-            best = grasps[0]
-            aimrt.info(self.logger,
-                       f"\n---\ngrasp candidate: \n"
-                       f"  score={best.score:.4f} \n"
-                       f"  width={best.width:.4f} \n"
-                       f"  translation = {[round(float(v), 4) for v in best.translation]} \n"
-                       f"  rotation    = {np.round(best.rotation_matrix, 4).tolist()} \n---")
+        # if grasps:
+        #     best = grasps[0]
+        #     aimrt.info(self.logger,
+        #                f"\n---\ngrasp candidate: \n"
+        #                f"  score={best.score:.4f} \n"
+        #                f"  width={best.width:.4f} \n"
+        #                f"  translation = {[round(float(v), 4) for v in best.translation]} \n"
+        #                f"  rotation    = {np.round(best.rotation_matrix, 4).tolist()} \n---")
 
-            xyz, quat = self.grasp_pose(best)
-            aimrt.info(self.logger,
-                       f"\n---\ngrasp in end-effector frame (hand-eye): \n"
-                       f"  xyz        = {[round(float(v), 6) for v in xyz]}  (m) \n"
-                       f"  quaternion = {[round(float(v), 6) for v in quat]}  (w, x, y, z) \n---")
+        #     xyz, quat = self.grasp_pose(best)
+        #     aimrt.info(self.logger,
+        #                f"\n---\ngrasp in end-effector frame (hand-eye): \n"
+        #                f"  xyz        = {[round(float(v), 6) for v in xyz]}  (m) \n"
+        #                f"  quaternion = {[round(float(v), 6) for v in quat]}  (w, x, y, z) \n---")
 
     def get_graspnet_candidates(self, color, depth, boxes, target_idx, max_candidates,
-                                detect_collision=False, build_o3d=False,
-                                max_grasp_width_m=0.09):
-        """GraspNet 的共用主流程（不含选目标），RPC 与 Enter 两条路径都走这里。
-
-        bbox/ROI -> 点云 -> 前向 -> bbox 过滤 -> (碰撞检测) -> 宽度过滤 ->
-        NMS/排序取前 max_candidates。由 worker 线程调用。
-        """
+                                detect_collision=False, build_o3d=False, max_grasp_width_m=0.09):
+        """获取GraspNet抓取候选"""
         bbox = tuple(int(v) for v in boxes[target_idx])
         # ROI 裁剪视野
         roi = (boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max())
@@ -436,7 +411,6 @@ class VisionGraspModule(aimrt.ModuleBase):
         )
         self._submit_job(job)
         if not job.event.wait(JOB_TIMEOUT_S):
-            raise GraspServiceError(ERR_INFERENCE_FAILED, "grasp job timeout")
-        if job.error is not None:
-            raise job.error
-        return job.result
+            if job.error is not None:
+                job.error = GraspServiceError(ERR_INFERENCE_FAILED, "grasp inference timeout")
+        return job.result, job.error

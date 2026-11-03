@@ -3,7 +3,7 @@ syntax = "proto3";
 import "error.proto";
 import "pose.proto";
 
-package vision_grasp.graspnet_candidate;
+package vision_grasp.protocols;
 
 message GraspCandidateRequest {
   string target_class = 1;

@@ -83,7 +83,7 @@ VisionGraspModule:
     height: 530
     fps: 30
   yolo_model: ${AIMRT_SH_DIR}/cfg/models/object-block-11n-seg.engine
-  snapshot_event: ["graspnet"]
+  snapshot_event: ["screenshot"]
   grasp_log: true
   graspnet:
     gnet_checkpoint: ${AIMRT_SH_DIR}/graspnet_baseline/checkpoint/checkpoint-rs.tar
