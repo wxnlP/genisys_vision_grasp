@@ -1,11 +1,9 @@
-import os
 import numpy as np
 import cv2
-from pathlib import Path
 from pyorbbecsdk import (
                 Pipeline, Config,
                 OBSensorType, OBFormat, OBAlignMode,
-                Context, OBPropertyID,
+                OBPropertyID,
             )
 
 
