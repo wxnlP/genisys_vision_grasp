@@ -9,8 +9,6 @@ from pyorbbecsdk import (
             )
 
 
-import numpy as np
-
 def _rotation_matrix_to_quat_wxyz(R):
     """旋转矩阵 -> Hamilton 四元数 (w, x, y, z)。"""
     R = np.asarray(R, dtype=np.float64)
@@ -77,13 +75,13 @@ class OrbbecCamera:
         T_ee_grasp = self._hand_eye_T @ T_cam_grasp
         return T_ee_grasp[:3, 3].copy(), _rotation_matrix_to_quat_wxyz(T_ee_grasp[:3, :3])
 
-    def open(self):
+    def open(self, format: OBFormat = OBFormat.RGB):
         self._pipeline = Pipeline()
         cfg = Config()
 
         plist = self._pipeline.get_stream_profile_list(OBSensorType.COLOR_SENSOR)
         try:
-            cp = plist.get_video_stream_profile(self._w, self._h, OBFormat.MJPG, self._fps)
+            cp = plist.get_video_stream_profile(self._w, self._h, format, self._fps)
         except Exception:
             cp = plist.get_default_video_stream_profile()
             print("[OrbbecCamera] Select default color stream profile, please make sure it's currently USB 3.0")
@@ -156,6 +154,8 @@ class OrbbecCamera:
             color_bgr = cv2.imdecode(raw, cv2.IMREAD_COLOR)
         elif fmt == OBFormat.YUYV:
             color_bgr = cv2.cvtColor(raw.reshape(h, w, 2), cv2.COLOR_YUV2BGR_YUY2)
+        elif fmt == OBFormat.RGB:
+            color_bgr = cv2.cvtColor(raw.reshape(h, w, 3), cv2.COLOR_RGB2BGR)
 
         if color_bgr is None:
             print("[OrbbecCamera] Unsupported color format: {fmt}")
@@ -185,3 +185,15 @@ class OrbbecCamera:
     def get_intrinsic(self):
         if self._K is not None:
             return self._K
+            
+if __name__ == "__main__":
+    cam = OrbbecCamera()
+    cam.open()
+    import time
+    while True:
+        color, depth = cam.get_frame()
+        if color is not None:
+            cv2.imshow("img", color)
+        cv2.waitKey(1)
+        time.sleep(0.01)
+        
